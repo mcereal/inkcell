@@ -2,6 +2,14 @@
 # flags and builds its tests, and as an add_subdirectory() of an application, where it must not
 # reach into the parent's targets or install anything. INKCELL_IS_TOP_LEVEL is what tells them
 # apart - CMAKE_SOURCE_DIR equals this directory only in the first case.
+# A third way: as an ESP-IDF component, when ESP-IDF's build includes this file. That build owns
+# the project, the toolchain and the flags, so nothing below applies; cmake/esp-idf.cmake says
+# what the component holds.
+if(ESP_PLATFORM)
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/esp-idf.cmake)
+    return()
+endif()
+
 cmake_minimum_required(VERSION 3.18)
 project(inkcell VERSION 0.1.0 LANGUAGES C)
 
@@ -63,95 +71,8 @@ if(INKCELL_ENABLE_UBSAN)
     target_link_options(inkcell_options INTERFACE -fsanitize=undefined)
 endif()
 
-add_library(inkcell STATIC
-    # the vocabulary: colours by role, shapes, metrics, fonts, icons, emoji
-    src/theme/theme.c
-    src/theme/tint.c
-    src/theme/text.c
-    src/theme/font.c
-    src/theme/font5x7.c
-    src/theme/font_ui.c
-    src/theme/icon.c
-    src/theme/emoji.c
-    src/theme/emoji_raster.c
-    # the glyph tables scripts/gen-{emoji,icons,font}.py write. 42k lines and none of it read
-    # by a human, which is why it is its own directory: a count of this codebase should be a
-    # count of what somebody wrote. The emoji pack is added below, when INKCELL_EMOJI asks.
-    src/generated/font_ui_glyphs.c
-    src/generated/font_ui_bold_glyphs.c
-    src/generated/icon_glyphs.c
-    # measuring in cells, easing curves, chart arithmetic, press-to-panel timing
-    src/layout.c
-    src/anim.c
-    src/density.c
-    src/pager.c
-    src/vector.c
-    # where a screen's parts go in the room it was given, and how much room that is as a class
-    # rather than a pixel count. No backend in it, for src/layout.c's reason.
-    src/stack.c
-    # where a body has got to, in pixels rather than in rows - and the rubber band at its ends
-    src/scroll.c
-    src/trend.c
-    src/latency.c
-    # the on-screen keyboard's model: the grid, the panel ring, the edits. No drawing, which is
-    # what lets the whole thing be tested without a panel.
-    src/keyboard.c
-    # the keyboard a finger types on: its rows, which key a point is on, what a press is.
-    src/touch_keyboard.c
-    # where the d-pad goes: the rectangles a frame drew, and which one lies in a given
-    # direction. A model for the keyboard's reason - no panel in it, and a second backend
-    # resolving a press wants the same answer.
-    src/focus.c
-    src/pointer.c
-    # a finger: a tap or a drag, over the pointer rules
-    src/touch.c
-    # evdev to a key, and the button profile of the device under it
-    src/input/input.c
-    src/input/key.c
-    src/input/input_profile.c
-    # a force-feedback motor on an evdev node: a phone's actuator, a gamepad's rumble
-    src/input/haptic.c
-    # the framebuffer backend: the panel, the primitives, and the components above them
-    src/fb/fb.c
-    src/fb/fb_draw.c
-    src/fb/fb_capture.c
-    src/fb/headless.c
-    # the panel through DRM/KMS: the same frame, copied into a dumb buffer and flipped. Always
-    # compiled; without the kernel's DRM headers it is the refusing stub at the top of the file.
-    src/kms/kms.c
-    # what changed since the last frame. Not fb.c's, because a texture upload asks the same
-    # question and must not have to link the file that includes <linux/fb.h> to ask it.
-    src/fb/fb_damage.c
-    # what is drawn over a frame rather than in it: the box, the travel, the scrim, the stack
-    src/fb/overlay.c
-    src/fb/widgets_bubble.c
-    src/fb/widgets_button.c
-    src/fb/widgets_card.c
-    src/fb/widgets_stat.c
-    src/fb/widgets_chrome.c
-    src/fb/widgets_control.c
-    src/fb/widgets_focus.c
-    src/fb/widgets_grid.c
-    src/fb/widgets_item.c
-    src/fb/widgets_keyboard.c
-    src/fb/widgets_touch_keyboard.c
-    src/fb/widgets_list.c
-    src/fb/widgets_meter.c
-    src/fb/widgets_scaffold.c
-    src/fb/widgets_scroll.c
-    src/fb/widgets_overlay.c
-    # the window backend: the same frame, uploaded to a texture instead of copied to a panel.
-    # Always compiled; without SDL2 it is the refusing stub at the top of the file.
-    src/sdl/sdl.c
-    # the catalog mechanism and inkcell's own twenty-three strings
-    src/i18n/strings.c
-    # the one leaf left here: a QR matrix is bits to draw, so it is the toolkit's. The clock,
-    # the log, the environment knobs, the whole-file read and the UTF-8 helpers went to inkwell,
-    # which is where they always belonged - none of them was ever about drawing.
-    src/utils/qr.c
-    # a picture fitted into a box, and its pixels scaled to that size
-    src/image.c
-)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/sources.cmake)
+add_library(inkcell STATIC ${INKCELL_SOURCES})
 
 target_include_directories(inkcell PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -169,9 +90,9 @@ set(INKCELL_EMOJI_CACHE_SLOTS 64 CACHE STRING "Text-sized emoji the fb backend k
 target_compile_definitions(inkcell PRIVATE INKCELL_EMOJI_CACHE_SLOTS=${INKCELL_EMOJI_CACHE_SLOTS})
 
 if(INKCELL_EMOJI)
-    target_sources(inkcell PRIVATE src/generated/emoji_pack.c)
+    target_sources(inkcell PRIVATE ${INKCELL_SOURCE_EMOJI_PACK})
 else()
-    target_sources(inkcell PRIVATE src/theme/emoji_builtin_none.c)
+    target_sources(inkcell PRIVATE ${INKCELL_SOURCE_EMOJI_NONE})
 endif()
 # PRIVATE: no inkcell public header includes an inkwell one, so a consumer does not need
 # inkwell's include path to use this. CMake still propagates the *link* requirement, which a

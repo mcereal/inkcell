@@ -230,6 +230,15 @@ the suite under both.
 
 As a subdirectory of another project, the tests are off by default and inkcell installs nothing.
 
+**On a microcontroller (ESP-IDF).** Under ESP-IDF's build, `CMakeLists.txt` is a component
+(`cmake/esp-idf.cmake`): put inkcell under a project's `components/` beside inkwell, whose `base/`
+is a component the same way, and `REQUIRES inkcell`. There is no panel backend for one yet. A
+program draws into the capture page and hands its pixels to its own display driver. The fb,
+KMS, evdev and SDL backends refuse, as they do on any system without them. The emoji pack is
+about 1.2 MB of flash, so it is off unless the project sets `INKCELL_EMOJI`. `tests/esp-idf/`
+renders every gallery page on an ESP32-S3 and checks it against the golden manifest. CI builds
+it; flashed to a board with 8 MB of PSRAM, every page that fits matches the host's to the bit.
+
 ## Backends
 
 A backend is six function pointers (`inkcell/ui/backend.h`) and the frame it presents is a
