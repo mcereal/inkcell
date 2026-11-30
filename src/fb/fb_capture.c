@@ -23,6 +23,7 @@
 #include "inkcell/ui/fb_capture.h"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -260,7 +261,7 @@ int inkcell_surface_write_ppm(const struct inkcell_surface *surface, const char 
     }
 
     int status = 0;
-    if (fprintf(file, "P6\n%u %u\n255\n", surface->width, surface->height) < 0) {
+    if (fprintf(file, "P6\n%" PRIu32 " %" PRIu32 "\n255\n", surface->width, surface->height) < 0) {
         status = -EIO;
     }
 

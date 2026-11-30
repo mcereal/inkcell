@@ -37,6 +37,7 @@
 #include "inkwell/base/env.h"
 #include "inkwell/base/log.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1773,7 +1774,7 @@ bool inkcell_theme_validate(const struct inkcell_theme *theme, char *reason, siz
                 if (ratio + 0.005 < 1.4) {
                     if (reason != NULL) {
                         snprintf(reason, reason_len,
-                                 "series colour %u on role %d is %.2f:1, needs 1.4:1", i,
+                                 "series colour %" PRIu32 " on role %d is %.2f:1, needs 1.4:1", i,
                                  (int)k_series_grounds[g], ratio);
                     }
                     return false;
@@ -1784,8 +1785,9 @@ bool inkcell_theme_validate(const struct inkcell_theme *theme, char *reason, siz
                 if (ratio + 0.005 < 1.4) {
                     if (reason != NULL) {
                         snprintf(reason, reason_len,
-                                 "series colours %u and %u are %.2f:1 apart, need 1.4:1", i, j,
-                                 ratio);
+                                 "series colours %" PRIu32 " and %" PRIu32
+                                 " are %.2f:1 apart, need 1.4:1",
+                                 i, j, ratio);
                     }
                     return false;
                 }
