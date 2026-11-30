@@ -45,6 +45,30 @@ int inkcell_capture_open(struct inkcell_capture **out, uint32_t width, uint32_t 
  */
 int inkcell_capture_open_into(struct inkcell_capture **out, uint8_t *pixels, size_t size,
                               uint32_t width, uint32_t height, uint32_t stride, int scale);
+
+/*
+ * The same page over a surface the caller describes in full - its memory, its geometry and its
+ * pixels' layout - rather than 4 bytes a pixel. For a panel that is not 32-bit: an RGB565
+ * display on a microcontroller, where a 32-bit page is twice the memory, too much of it to sit
+ * in the fast RAM, and a conversion on every frame besides.
+ *
+ * `bytes_per_pixel` is 2, 3 or 4, the depths the drawing layer writes. `format` says where each
+ * channel is in the little-endian word a pixel is read as; left zeroed, the depth alone decides,
+ * as on a framebuffer that does not describe itself - RGB565 at 2 bytes, B, G, R at 3, B, G, R,
+ * X at 4. A panel that wants its 16-bit words high byte first gets them that way from whatever
+ * sends them: a channel cannot straddle the two bytes of a swapped word.
+ *
+ * A 16-bit page is drawn as the framebuffer backend draws one: anti-aliased edges blend against
+ * the 16-bit pixel already there, so they land a few steps of a 5- or 6-bit channel from a
+ * 32-bit page's, quantised, and everything else lands on it exactly. The golden sheet is 32-bit
+ * and does not describe a 16-bit page.
+ *
+ * The memory is the caller's as with open_into(): it must outlive the capture, which never
+ * frees it. -EINVAL for a depth the drawing layer does not write, a `format` whose depth
+ * disagrees with `bytes_per_pixel`, or a geometry that does not fit `size`.
+ */
+int inkcell_capture_open_surface(struct inkcell_capture **out,
+                                 const struct inkcell_surface *surface, int scale);
 void inkcell_capture_close(struct inkcell_capture *capture);
 /* Reference rendering for pixel comparisons and CPU measurements. */
 void inkcell_capture_set_reference(struct inkcell_capture *capture, bool reference);
