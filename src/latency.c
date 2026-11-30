@@ -5,6 +5,7 @@
 #include "inkwell/base/env.h"
 #include "inkwell/base/log.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -309,7 +310,7 @@ static const char *const k_metric_names[INKCELL_LATENCY_METRIC_COUNT] = {
 /* Microseconds as milliseconds to two places, without floating point - the client has none on
    its drawing path and there is no reason for the report to introduce it. */
 static void inkcell_latency_ms(char *out, size_t size, uint32_t value_us) {
-    snprintf(out, size, "%u.%02u", value_us / 1000U, (value_us % 1000U) / 10U);
+    snprintf(out, size, "%" PRIu32 ".%02" PRIu32, value_us / 1000U, (value_us % 1000U) / 10U);
 }
 
 void inkcell_latency_report(const char *why) {
@@ -325,8 +326,9 @@ void inkcell_latency_report(const char *why) {
         s_unanswered += 1U;
     }
     inkwell_log_info("latency",
-                     "%s: %u frames, %u with a tile, %u presses (%u inert, %u coalesced, "
-                     "%u unanswered), %llu KiB to the panel",
+                     "%s: %" PRIu32 " frames, %" PRIu32 " with a tile, %" PRIu32
+                     " presses (%" PRIu32 " inert, %" PRIu32 " coalesced, %" PRIu32
+                     " unanswered), %llu KiB to the panel",
                      moment, s_frames, s_tile_frames, s_presses, s_inert, s_coalesced, s_unanswered,
                      (unsigned long long)(s_written / 1024U));
 
@@ -357,7 +359,8 @@ void inkcell_latency_report(const char *why) {
             i == INKCELL_LATENCY_PRESS && s_clock == INKCELL_LATENCY_CLOCK_DELIVERY
                 ? " (from delivery, not a kernel stamp)"
                 : "";
-        inkwell_log_info("latency", "%-6s n=%u min=%s p50=%s p90=%s p99=%s max=%s mean=%s ms%s",
+        inkwell_log_info("latency",
+                         "%-6s n=%" PRIu32 " min=%s p50=%s p90=%s p99=%s max=%s mean=%s ms%s",
                          k_metric_names[i], histogram->count, min, p50, p90, p99, max, mean, note);
     }
     inkwell_log_info("latency", "percentiles are bucket edges: %u us below %u ms, %u ms above",

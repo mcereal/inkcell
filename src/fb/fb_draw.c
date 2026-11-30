@@ -18,6 +18,7 @@
 #include "inkcell/ui/icon.h"
 #include "inkcell/ui/vector.h"
 #include "inkwell/base/env.h"
+#include "inkwell/base/log.h"
 #include "inkwell/base/text.h"
 #include "inkwell/base/time.h"
 
@@ -2157,8 +2158,12 @@ static inline void inkcell_fb_emoji_store(const struct inkcell_draw_state *state
  * once and then only the two keys a press moves between - which is the damage tracking's job,
  * not this one's.
  *
- * The pool is static, so the size is a build setting (INKCELL_EMOJI_CACHE_SLOTS, 4 KB a slot)
- * and 0 turns it off for a target whose RAM is better spent elsewhere. A slot records the pack
+ * The size is a build setting (INKCELL_EMOJI_CACHE_SLOTS, 4 KB a slot) and 0 turns it off for a
+ * target whose RAM is better spent elsewhere. The pool is taken from the heap the first time an
+ * emoji is drawn rather than reserved statically: a build with no pack compiled in may never be
+ * handed one, and on a microcontroller a static pool is internal RAM spent on nothing, where a
+ * heap allocation that size can land in external RAM. A pool that cannot be had is no cache -
+ * every emoji is rasterised as it is drawn - not a missing emoji. A slot records the pack
  * generation it was drawn from, because an id means another glyph in another pack.
  */
 #ifndef INKCELL_EMOJI_CACHE_SLOTS
@@ -2174,8 +2179,28 @@ struct inkcell_fb_emoji_slot {
     uint8_t pixels[INKCELL_EMOJI_BAND * INKCELL_EMOJI_BAND][4];
 };
 
-static uint8_t (*inkcell_fb_emoji_cached(uint16_t sprite, int box))[4] {
-    static struct inkcell_fb_emoji_slot slots[INKCELL_EMOJI_CACHE_SLOTS];
+/* The pool, or NULL once it has been asked for and could not be had. */
+static struct inkcell_fb_emoji_slot *inkcell_fb_emoji_slots(void) {
+    static struct inkcell_fb_emoji_slot *slots;
+    static bool tried;
+    if (!tried) {
+        tried = true;
+        slots = calloc(INKCELL_EMOJI_CACHE_SLOTS, sizeof *slots);
+        if (slots == NULL) {
+            inkwell_log_warn("ui", "No memory for the emoji cache; emoji are drawn uncached");
+        }
+    }
+    return slots;
+}
+
+/* The slot's pixels, rendered if they were not kept. NULL when the sprite cannot be drawn at
+   that size, or when there is no pool - `*uncached` says which. */
+static uint8_t (*inkcell_fb_emoji_cached(uint16_t sprite, int box, bool *uncached))[4] {
+    struct inkcell_fb_emoji_slot *const slots = inkcell_fb_emoji_slots();
+    *uncached = slots == NULL;
+    if (slots == NULL) {
+        return NULL;
+    }
     static uint32_t clock;
     const uint32_t generation = inkcell_emoji_generation();
     struct inkcell_fb_emoji_slot *oldest = &slots[0];
@@ -2245,9 +2270,20 @@ void inkcell_fb_draw_emoji_box(const struct inkcell_draw_state *state, int x, in
     const size_t bpp = state->surface.bytes_per_pixel;
     const size_t stride = state->surface.stride;
 
-    /* Static rather than on the stack: a band is 24 KB, and this backend draws from one
-       thread. */
-    static uint8_t band[INKCELL_EMOJI_BAND * INKCELL_FB_EMOJI_BOX_MAX][4];
+    /* Not on the stack: a band is 24 KB. From the heap, once, the first time an emoji is drawn,
+       for the reason the cache is (see above); this backend draws from one thread. */
+    static uint8_t (*band)[4];
+    static bool band_tried;
+    if (band == NULL && !band_tried) {
+        band_tried = true;
+        band = calloc((size_t)INKCELL_EMOJI_BAND * INKCELL_FB_EMOJI_BOX_MAX, sizeof *band);
+        if (band == NULL) {
+            inkwell_log_warn("ui", "No memory for the emoji band; emoji are not drawn");
+        }
+    }
+    if (band == NULL) {
+        return;
+    }
     _Static_assert(INKCELL_FB_EMOJI_BOX_MAX <= INKCELL_EMOJI_RENDER_MAX,
                    "a box this backend draws is one the rasteriser can");
 
@@ -2259,14 +2295,17 @@ void inkcell_fb_draw_emoji_box(const struct inkcell_draw_state *state, int x, in
         }
         uint8_t (*pixels)[4] = band;
 #if INKCELL_EMOJI_CACHE_SLOTS > 0
+        bool uncached = true;
         if (drawn <= INKCELL_EMOJI_BAND) {
-            pixels = inkcell_fb_emoji_cached(sprite, drawn);
-            if (pixels == NULL) {
+            pixels = inkcell_fb_emoji_cached(sprite, drawn, &uncached);
+            if (pixels == NULL && !uncached) {
                 return;
             }
-        } else
+        }
+        if (uncached)
 #endif
         {
+            pixels = band;
             const int rc = inkcell_emoji_render(sprite, drawn, first, rows, band);
             if (rc == -EINVAL || rc == -ENOENT) {
                 return;

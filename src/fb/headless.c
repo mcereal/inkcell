@@ -21,6 +21,7 @@
 #include "inkwell/base/time.h"
 
 #include <errno.h>
+#include <inttypes.h>
 
 /* The page, and whether a frame has been drawn into it yet - which is what frame() needs to
    know, since the capture's page reads as black before one has. */
@@ -57,10 +58,11 @@ static int inkcell_backend_headless_init(void **state_out, void *userdata) {
     inkcell_fb_state_set_ppi(state, context->ppi);
     state->touch = context->touch;
     inkcell_fb_set_app(state, context->app);
-    inkwell_log_info(
-        "ui", "Headless UI backend active (%ux%u in %s memory, theme %s at scale %d, %u ppi)",
-        width, height, context->pixels != NULL ? "the caller's" : "its own", state->theme->id,
-        state->scale, (unsigned)state->ppi);
+    inkwell_log_info("ui",
+                     "Headless UI backend active (%" PRIu32 "x%" PRIu32
+                     " in %s memory, theme %s at scale %d, %u ppi)",
+                     width, height, context->pixels != NULL ? "the caller's" : "its own",
+                     state->theme->id, state->scale, (unsigned)state->ppi);
 
     *state_out = &panel;
     return 0;
