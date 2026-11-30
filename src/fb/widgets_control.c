@@ -12,6 +12,7 @@
 #include "inkcell/ui/anim.h"
 #include "inkcell/ui/emoji.h"
 #include "inkcell/ui/layout.h"
+#include "inkwell/base/text.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -460,7 +461,8 @@ static void inkcell_fb_text_field_value_mid(const struct inkcell_draw_state *sta
     const int scale = state->scale;
     const uint32_t lines = field->lines > 0U ? field->lines : 1U;
     char shown[INKCELL_LINE_MAX];
-    snprintf(shown, sizeof shown, "%s", field->value);
+    /* A value longer than the buffer is cut: what is shown is what fits a line anyway. */
+    (void)inkwell_str_copy(shown, sizeof shown, field->value);
     if (caret > strlen(shown)) {
         caret = strlen(shown);
     }

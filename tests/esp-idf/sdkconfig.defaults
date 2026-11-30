@@ -1,0 +1,17 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# The pages live in PSRAM: 1024x768 at four bytes is 3 MB.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# The S3's own USB, so a board without a USB-to-serial chip prints the result too.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# A page is drawn on the main task; the widgets keep their layouts on the stack.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=32768
+# Some pages take longer than the watchdog's default to draw at 1024x768.
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=30
