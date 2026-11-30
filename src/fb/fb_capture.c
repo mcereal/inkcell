@@ -36,9 +36,14 @@ struct inkcell_capture {
     bool borrowed; /* the pixels are the caller's: open_into() */
 };
 
+/* The capture's own layout, and open_into()'s: 4 bytes a pixel, undescribed, which the drawing
+   layer and the PPM reader both take as little-endian B, G, R, X. */
+static const struct inkcell_pixel_format k_bgrx = {.bits_per_pixel = 32U};
+
 /* The page around pixels already in hand - the capture's own, or the caller's. */
 static int capture_open(struct inkcell_capture **out, uint8_t *pixels, size_t size, uint32_t width,
-                        uint32_t height, uint32_t stride, int scale, bool borrowed) {
+                        uint32_t height, uint32_t stride, uint32_t bytes_per_pixel,
+                        struct inkcell_pixel_format format, int scale, bool borrowed) {
     struct inkcell_capture *capture = calloc(1U, sizeof *capture);
     if (capture == NULL) {
         return -ENOMEM;
@@ -54,8 +59,8 @@ static int capture_open(struct inkcell_capture **out, uint8_t *pixels, size_t si
         .width = width,
         .height = height,
         .stride = stride,
-        .bytes_per_pixel = 4U,
-        .format = {.bits_per_pixel = 32U},
+        .bytes_per_pixel = bytes_per_pixel,
+        .format = format,
     };
     inkcell_fb_state_set_theme(state, inkcell_theme_from_env(), scale);
     /* A scale the caller named is theirs to keep: a theme arriving later in a snapshot must
@@ -84,8 +89,8 @@ int inkcell_capture_open(struct inkcell_capture **out, uint32_t width, uint32_t 
     if (pixels == NULL) {
         return -ENOMEM;
     }
-    const int opened =
-        capture_open(out, pixels, page_bytes, width, height, (uint32_t)stride, scale, false);
+    const int opened = capture_open(out, pixels, page_bytes, width, height, (uint32_t)stride, 4U,
+                                    k_bgrx, scale, false);
     if (opened < 0) {
         free(pixels);
     }
@@ -99,7 +104,34 @@ int inkcell_capture_open_into(struct inkcell_capture **out, uint8_t *pixels, siz
         (uint64_t)stride * (height - 1U) + (uint64_t)width * 4U > (uint64_t)size) {
         return -EINVAL;
     }
-    return capture_open(out, pixels, size, width, height, stride, scale, true);
+    return capture_open(out, pixels, size, width, height, stride, 4U, k_bgrx, scale, true);
+}
+
+int inkcell_capture_open_surface(struct inkcell_capture **out,
+                                 const struct inkcell_surface *surface, int scale) {
+    if (out == NULL || surface == NULL || surface->pixels == NULL ||
+        !geometry_fits(surface->width, surface->height)) {
+        return -EINVAL;
+    }
+    const uint32_t bpp = surface->bytes_per_pixel;
+    /* The depths the drawing layer writes: compose_color() and the blends under it have a
+       branch for each, and nothing else would be drawn into. */
+    if (bpp != 2U && bpp != 3U && bpp != 4U) {
+        return -EINVAL;
+    }
+    struct inkcell_pixel_format format = surface->format;
+    if (format.bits_per_pixel == 0U) {
+        format.bits_per_pixel = (uint8_t)(bpp * 8U);
+    } else if (format.bits_per_pixel != bpp * 8U) {
+        return -EINVAL; /* a depth that disagrees with the pixel's size is two different pages */
+    }
+    const uint64_t row = (uint64_t)surface->width * bpp;
+    if ((uint64_t)surface->stride < row ||
+        (uint64_t)surface->stride * (surface->height - 1U) + row > (uint64_t)surface->size) {
+        return -EINVAL;
+    }
+    return capture_open(out, surface->pixels, surface->size, surface->width, surface->height,
+                        surface->stride, bpp, format, scale, true);
 }
 
 struct inkcell_draw_state *inkcell_capture_state(struct inkcell_capture *capture) {

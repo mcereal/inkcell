@@ -9,6 +9,7 @@ set(INKCELL_TEST_SUITES
     suites/ui_anim.c
     suites/ui_app_bar.c
     suites/ui_bubble.c
+    suites/ui_capture_surface.c
     suites/ui_damage.c
     suites/ui_density.c
     suites/ui_dashboard.c
